@@ -143,7 +143,13 @@ def _get(url: str, params: dict, mailto: str | None = None) -> dict:
         raise OpenAlexError(
             f"OpenAlex returned HTTP {resp.status_code}: {resp.text[:300]}"
         )
-    return resp.json()
+    try:
+        body = resp.json()
+    except ValueError as exc:
+        raise OpenAlexError("OpenAlex returned invalid JSON") from exc
+    if not isinstance(body, dict):
+        raise OpenAlexError("OpenAlex response must be a JSON object")
+    return body
 
 
 def _parse_results(body: dict) -> list[Work]:
@@ -151,7 +157,10 @@ def _parse_results(body: dict) -> list[Work]:
         raise OpenAlexError(
             f"OpenAlex response missing 'results' key: {str(body)[:300]}"
         )
-    return [_parse_work(raw) for raw in body["results"]]
+    results = body["results"]
+    if not isinstance(results, list) or not all(isinstance(raw, dict) for raw in results):
+        raise OpenAlexError("OpenAlex 'results' must be a list of objects")
+    return [_parse_work(raw) for raw in results]
 
 
 def _normalize_ref(ref: str) -> str:
